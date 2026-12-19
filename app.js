@@ -1,26 +1,6 @@
 const MAX_DATA_RETRIES = 2;
 const state = { data: null, lightboxItems: [], lightboxIndex: 0 };
 
-function markImageReady(image) {
-  image.dataset.loading = 'loaded';
-  image.classList.remove('image-error');
-  const studyFrame = image.closest('.study-image-frame');
-  studyFrame?.classList.remove('no-image');
-  studyFrame?.classList.add('has-image');
-  const placeholderBox = image.closest('.art-placeholder');
-  if (placeholderBox) {
-    placeholderBox.classList.remove('image-error');
-    placeholderBox.classList.add('loaded');
-    placeholderBox.closest('.media-art, .card-art, .hero-art, .project-index-art, .profile-photo, .showreel-cover, .lightbox-art')?.classList.add('image-ready');
-  }
-}
-
-function markImageError(image) {
-  image.dataset.loading = 'error';
-  image.closest('.art-placeholder')?.classList.add('image-error');
-  image.closest('.study-image-frame')?.classList.add('no-image');
-}
-
 const $ = (selector, scope = document) => scope.querySelector(selector);
 const $$ = (selector, scope = document) => [...scope.querySelectorAll(selector)];
 
@@ -40,28 +20,11 @@ function asset(id) { return state.data.assets[id]; }
 
 function displayPath(item) { return item.displayPath || item.path.replace(/\.(png|jpe?g)$/i, '.webp'); }
 function zoomPath(item) { return item.zoomPath || item.path.replace(/\.(png|jpe?g)$/i, '-zoom.webp'); }
-function imagePriority(id, item, original = false) {
-  if (original) return 200;
-  if (['A01', 'B01', 'B10', 'A22', 'G01'].includes(id)) return 120;
-  if (item.group === 'guichao/final') return 80;
-  return 10;
-}
-
 function placeholder(id, extraClass = '', options = {}) {
   const item = asset(id);
   const source = displayPath(item);
-  const priority = imagePriority(id, item);
   const zoomSource = options.lightbox ? zoomPath(item) : '';
-  const loading = priority >= 120 ? 'eager' : 'lazy';
-  const fetchPriority = priority >= 100 ? 'high' : priority >= 90 ? 'auto' : 'low';
-  return `<div class="art-placeholder ${extraClass}" data-id="${id}" data-path="${item.path}">
-    <img class="asset-image" src="${source}" data-zoom-src="${zoomSource}" data-asset-id="${id}" data-priority="${priority}" alt="${item.name}" loading="${loading}" decoding="async" fetchpriority="${fetchPriority}" />
-    <div class="placeholder-inner">
-      <span class="placeholder-index">${id} / 图像资料</span>
-      <span class="placeholder-title">${item.name}</span>
-      <span class="placeholder-note">${item.note}</span>
-    </div>
-  </div>`;
+  return `<img class="asset-image ${extraClass}" src="${source}" data-zoom-src="${zoomSource}" data-asset-id="${id}" alt="${item.name}" />`;
 }
 
 function startZoomUpgrade(image) {
@@ -82,25 +45,6 @@ function startZoomUpgrade(image) {
     image.dataset.zoomState = 'error';
   };
   candidate.src = source;
-}
-
-function setupAssetLoading() {
-  const images = $$('img.asset-image');
-  if (!images.length) return;
-  images.forEach(image => {
-    if (image.dataset.loadingBound !== 'true') {
-      image.addEventListener('load', () => {
-        markImageReady(image);
-        startZoomUpgrade(image);
-      });
-      image.addEventListener('error', () => markImageError(image));
-      image.dataset.loadingBound = 'true';
-    }
-    if (image.complete && image.naturalWidth > 0) {
-      markImageReady(image);
-      startZoomUpgrade(image);
-    }
-  });
 }
 
 function mediaCard(id, classes = '', label, detail = '') {
@@ -220,12 +164,9 @@ function gameStudiesPage() {
     ${phaseTitle('游戏美术研究 / GAME STUDIES', '游戏环境美术研究笔记', 'GAME ENVIRONMENT STUDIES', '围绕环境构图、空间设计、视觉引导、灯光氛围与环境叙事展开观察，记录《荒野大镖客：救赎2》的两项场景分析。')}
     <section class="game-study-list">${studies.map(item => {
       const image = asset(item.asset);
-      const priority = imagePriority(item.asset, image);
-      const loading = priority >= 120 ? 'eager' : 'lazy';
-      const fetchPriority = priority >= 120 ? 'high' : 'low';
       return `<article class="game-study-case" id="${item.id}">
         <div class="game-study-case-head"><span class="game-study-number">${item.no}</span><div><h2>${item.title}</h2><p>${item.titleEn}</p></div><span class="game-study-source">《荒野大镖客：救赎2》 / RDR2</span></div>
-        <figure class="study-image-figure" data-lightbox="${item.asset}"><div class="study-image-frame"><img class="asset-image study-asset-image" src="${displayPath(image)}" data-asset-id="${item.asset}" data-priority="${priority}" alt="${item.title} / 《荒野大镖客：救赎2》" loading="${loading}" decoding="async" fetchpriority="${fetchPriority}"><div class="study-image-fallback"><span>${item.asset} / 场景研究</span><b>${item.title}</b></div></div><figcaption><span>${item.asset} / 游戏环境研究</span><span>Red Dead Redemption II</span></figcaption></figure>
+        <figure class="study-image-figure" data-lightbox="${item.asset}"><div class="study-image-frame"><img class="asset-image study-asset-image" src="${displayPath(image)}" data-asset-id="${item.asset}" alt="${item.title} / 《荒野大镖客：救赎2》"></div><figcaption><span>${item.asset} / 游戏环境研究</span><span>Red Dead Redemption II</span></figcaption></figure>
         <div class="game-study-analysis"><div><span class="eyebrow">分析要点 / OBSERVATION</span><ul>${item.analysis.map(point => `<li>${point}</li>`).join('')}</ul></div><div class="game-study-keywords"><span class="eyebrow">关键词 / KEYWORDS</span><div>${item.keywords.map(keyword => `<span>${keyword}</span>`).join('')}</div></div></div>
       </article>`;
     }).join('')}</section>
@@ -273,29 +214,7 @@ function bindPageInteractions() {
     state.lightboxIndex = Math.max(0, state.lightboxItems.indexOf(id));
     openLightbox();
   }));
-  setupReveal();
   setupSectionSpy();
-  setupAssetLoading();
-}
-
-function setupReveal() {
-  const targets = $$('#app .section, #app .project-section, #app .page-title, #app .future-grid, #app .profile-hero, #app .study-feature, #app .study-intro, #app .ai-split, #app .observation-note, #app .project-video');
-  if (!targets.length) return;
-  targets.forEach((element, index) => {
-    element.classList.add('reveal');
-    element.style.setProperty('--reveal-delay', `${Math.min(index * 45, 220)}ms`);
-  });
-  if (!('IntersectionObserver' in window)) {
-    targets.forEach(element => element.classList.add('is-visible'));
-    return;
-  }
-  const observer = new IntersectionObserver(entries => entries.forEach(entry => {
-    if (entry.isIntersecting) {
-      entry.target.classList.add('is-visible');
-      observer.unobserve(entry.target);
-    }
-  }), { threshold: 0.08, rootMargin: '0px 0px -40px' });
-  targets.forEach(element => observer.observe(element));
 }
 
 function setupSectionSpy() {
@@ -318,7 +237,12 @@ function openLightbox() {
   $('#lightbox').setAttribute('aria-hidden','false');
   $('#lightbox').focus();
   document.body.classList.add('is-lightbox-open');
-  setupAssetLoading();
+  const image = $('#lightboxArt .asset-image');
+  if (image) {
+    const requestZoom = () => startZoomUpgrade(image);
+    if (image.complete && image.naturalWidth > 0) requestZoom();
+    else image.addEventListener('load', requestZoom, { once: true });
+  }
 }
 function closeLightbox() { $('#lightbox').classList.remove('open'); $('#lightbox').setAttribute('aria-hidden','true'); document.body.classList.remove('is-lightbox-open'); }
 function stepLightbox(delta) { if (!state.lightboxItems.length) return; state.lightboxIndex = (state.lightboxIndex + delta + state.lightboxItems.length) % state.lightboxItems.length; openLightbox(); }
